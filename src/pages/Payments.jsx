@@ -144,17 +144,20 @@ Amount: KES ${amountPaid}
 
 ${mpesaMessage}`
 
+      const newAmountPaid =
+        Number(payment.amount_paid || 0) + Number(amountPaid)
+
+      const newBalance =
+        Number(payment.rent_amount) - newAmountPaid
+
       // Save payment details
       const { error: paymentError } = await supabase
         .from('payments')
         .update({
-          amount_paid:
-            Number(payment.amount_paid || 0) + Number(amountPaid),
-
+          amount_paid: newAmountPaid,
+          balance: newBalance,
           mpesa_statement: paymentHistory,
-
           status: 'pending',
-
           submitted_at: new Date().toISOString(),
         })
         .eq('id', payment.id)
@@ -371,7 +374,7 @@ ${mpesaMessage}`
               </span>
             </div>
 
-            {!isStaff && payment.status !== 'paid' && (
+            {!isStaff && (
               <div className="mt-4 space-y-3">
                 {editingPayment !== payment.id ? (
                   <button
@@ -382,7 +385,9 @@ ${mpesaMessage}`
                     }}
                     className="btn-primary w-full"
                   >
-                    Pay rent
+                    {payment.amount_paid > 0
+                      ? 'Update payment'
+                      : 'Pay rent'}
                   </button>
                 ) : (
                   <>
