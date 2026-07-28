@@ -84,25 +84,36 @@ export default function Payments() {
     }
   }, [user, isStaff])
 
+  // When arriving via a notification deep-link, clear any active filters
+  // so the target payment isn't hidden from the list before we try to find it.
   useEffect(() => {
-    if (loading) return
     if (!paymentId) return
 
-    const element = document.getElementById(`payment-${paymentId}`)
+    setStatusFilter('all')
+    setSearchUnit('')
+    setMonthFilter('')
+  }, [paymentId])
 
-    if (element) {
-      element.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      })
-    }
+  useEffect(() => {
+    if (loading || !paymentId) return
+
+    const payment = payments.find((p) => p.id === paymentId)
+
+    if (!payment) return
+
+    const element = document.getElementById(`payment-${payment.id}`)
+
+    element?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
 
     const timer = setTimeout(() => {
       navigate('/payments', { replace: true })
     }, 3000)
 
     return () => clearTimeout(timer)
-  }, [loading, paymentId, navigate])
+  }, [loading, payments, paymentId, navigate])
 
 
   async function sendPush(recipientId, title, body, url = '/payments') {
@@ -205,7 +216,7 @@ ${mpesaMessage}`
         await createNotification(
           member.id,
           'Payment submitted',
-`${user.name} (${payment.units?.unit_number}) submitted KES ${amountPaid}.`,
+          `${user.name} submitted KES ${amountPaid}.`,
           'payment_received',
           payment.id
         )
