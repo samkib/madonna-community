@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   Megaphone,
@@ -94,6 +94,7 @@ export default function Sidebar({ mobileOpen, onClose }) {
   const { user, role, unit } = useAuth()
   const items = NAV_ITEMS.filter((item) => item.roles.includes(role))
 
+  const navigate = useNavigate()
   const [notifications, setNotifications] = useState([])
   const [showNotifications, setShowNotifications] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
@@ -262,7 +263,42 @@ export default function Sidebar({ mobileOpen, onClose }) {
                     notifications.map((notification) => (
                       <div
                         key={notification.id}
-                        className={`border-b border-line py-2 px-2 rounded-lg ${
+                        onClick={() => {
+                          setShowNotifications(false)
+
+                          switch (notification.type) {
+                            case 'payment_received':
+                            case 'payment_approved':
+                            case 'payment_partial':
+                            case 'payment_rejected':
+                              navigate(`/payments?payment=${notification.reference_id}`)
+                              break
+
+                            case 'maintenance':
+                              navigate('/maintenance/request')
+                              break
+
+                            case 'announcement':
+                              navigate('/announcements')
+                              break
+
+                            case 'complaint':
+                              navigate('/complaints')
+                              break
+
+                            case 'suggestion':
+                              navigate('/suggestions')
+                              break
+
+                            case 'message':
+                              navigate('/messages')
+                              break
+
+                            default:
+                              break
+                          }
+                        }}
+                        className={`cursor-pointer border-b border-line py-2 px-2 rounded-lg transition hover:bg-surface-alt ${
                           !notification.is_read
                             ? 'bg-primary/10'
                             : ''

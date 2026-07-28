@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react'
+import {
+  useSearchParams,
+  useNavigate,
+} from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import Loader from '../components/Loader'
@@ -7,6 +11,10 @@ export default function Payments() {
 
 
   const { user, isStaff } = useAuth()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+
+  const paymentId = searchParams.get('payment')
 
   const [editingPayment, setEditingPayment] = useState(null)
 
@@ -75,6 +83,26 @@ export default function Payments() {
       loadPayments()
     }
   }, [user, isStaff])
+
+  useEffect(() => {
+    if (loading) return
+    if (!paymentId) return
+
+    const element = document.getElementById(`payment-${paymentId}`)
+
+    if (element) {
+      element.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
+    }
+
+    const timer = setTimeout(() => {
+      navigate('/payments', { replace: true })
+    }, 3000)
+
+    return () => clearTimeout(timer)
+  }, [loading, paymentId, navigate])
 
 
   async function sendPush(recipientId, title, body, url = '/payments') {
@@ -177,7 +205,7 @@ ${mpesaMessage}`
         await createNotification(
           member.id,
           'Payment submitted',
-          `${user.name} submitted KES ${amountPaid}.`,
+`${user.name} (${payment.units?.unit_number}) submitted KES ${amountPaid}.`,
           'payment_received',
           payment.id
         )
@@ -326,7 +354,15 @@ ${mpesaMessage}`
           })
 
           .map((payment) => (
-            <div key={payment.id} className="estate-card p-5">
+            <div
+              id={`payment-${payment.id}`}
+              key={payment.id}
+              className={`estate-card p-5 transition-all duration-500 ${
+                payment.id === paymentId
+                  ? 'ring-4 ring-green-500 shadow-2xl bg-green-50'
+                  : ''
+              }`}
+            >
               {isStaff && (
                 <p className="font-medium">
                   Resident: {payment.profiles?.full_name}
