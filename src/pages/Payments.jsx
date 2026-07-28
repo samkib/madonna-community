@@ -13,7 +13,9 @@ export default function Payments() {
 
   const [searchUnit, setSearchUnit] = useState('')
 
-  const [monthFilter, setMonthFilter] = useState('')
+  const [monthFilter, setMonthFilter] = useState(
+    new Date().toISOString().slice(0, 7)
+  )
   const [statusFilter, setStatusFilter] = useState('all')
 
   const [amountPaid, setAmountPaid] = useState('')
@@ -75,6 +77,26 @@ export default function Payments() {
   }, [user, isStaff])
 
 
+  async function sendPush(recipientId, title, body, url = '/payments') {
+    const { data, error } = await supabase.functions.invoke(
+      'send-payment-push',
+      {
+        body: {
+          recipientId,
+          title,
+          body,
+          url,
+        },
+      }
+    )
+
+    if (error) {
+      console.error('Push notification failed:', error)
+    } else {
+      console.log('Push result:', data)
+    }
+  }
+
   async function createNotification(
     recipientId,
     title,
@@ -105,13 +127,34 @@ export default function Payments() {
     }
 
     try {
+      const paymentHistory =
+        payment.mpesa_statement
+          ? `${payment.mpesa_statement}
+
+------------------------------------
+
+${new Date().toLocaleString('en-KE')}
+
+Amount: KES ${amountPaid}
+
+${mpesaMessage}`
+          : `${new Date().toLocaleString('en-KE')}
+
+Amount: KES ${amountPaid}
+
+${mpesaMessage}`
+
       // Save payment details
       const { error: paymentError } = await supabase
         .from('payments')
         .update({
-          amount_paid: Number(amountPaid),
-          mpesa_statement: mpesaMessage,
+          amount_paid:
+            Number(payment.amount_paid || 0) + Number(amountPaid),
+
+          mpesa_statement: paymentHistory,
+
           status: 'pending',
+
           submitted_at: new Date().toISOString(),
         })
         .eq('id', payment.id)
@@ -135,7 +178,7 @@ export default function Payments() {
         await createNotification(
           member.id,
           'Payment submitted',
-          `${user.fullName} submitted KES ${amountPaid}.`,
+          `${user.name} submitted KES ${amountPaid}.`,
           'payment_received',
           payment.id
         )
@@ -145,41 +188,7 @@ export default function Payments() {
     }
   }
 
-  async function approvePayment(paymentId) {
-    await supabase
-      .from('payments')
-      .update({
-        status: 'paid',
-        verified_by: user.id,
-        verified_at: new Date().toISOString(),
-      })
-      .eq('id', paymentId)
-
-    const payment = payments.find((p) => p.id === paymentId)
-
-    if (payment) {
-      await createNotification(
-        payment.resident_id,
-        'Payment approved',
-        `Your payment for ${payment.month}/${payment.year} has been approved.`,
-        'payment_approved',
-        payment.id
-      )
-    }
-
-    await loadPayments()
-    setEditingPayment(null)
-    setAmountPaid('')
-    setMpesaMessage('')
-  }
-
   async function updateStatus(paymentId, newStatus) {
-    if (newStatus === 'paid') {
-      return approvePayment(paymentId)
-    }
-
-    const payment = payments.find((p) => p.id === paymentId)
-
     const { error } = await supabase
       .from('payments')
       .update({
@@ -198,14 +207,56 @@ export default function Payments() {
       return
     }
 
-    if (newStatus === 'rejected' && payment) {
-      await createNotification(
-        payment.resident_id,
-        'Payment rejected',
-        `Your payment for ${payment.month}/${payment.year} was rejected.`,
-        'payment_rejected',
-        payment.id
-      )
+    const payment = payments.find((p) => p.id === paymentId)
+
+    if (payment) {
+      if (newStatus === 'paid') {
+        await createNotification(
+          payment.resident_id,
+          'Payment approved',
+          `Your payment for ${payment.month}/${payment.year} has been approved.`,
+          'payment_approved',
+          payment.id
+        )
+
+        await sendPush(
+          payment.resident_id,
+          'Payment approved',
+          `Your payment for ${payment.month}/${payment.year} has been approved.`
+        )
+      }
+
+      if (newStatus === 'partial') {
+        await createNotification(
+          payment.resident_id,
+          'Partial payment approved',
+          `Your partial payment for ${payment.month}/${payment.year} has been approved. Remaining balance: KES ${payment.balance}.`,
+          'payment_partial',
+          payment.id
+        )
+
+        await sendPush(
+          payment.resident_id,
+          'Partial payment approved',
+          `Your partial payment for ${payment.month}/${payment.year} has been approved. Remaining balance: KES ${payment.balance}.`
+        )
+      }
+
+      if (newStatus === 'rejected') {
+        await createNotification(
+          payment.resident_id,
+          'Payment rejected',
+          `Your payment for ${payment.month}/${payment.year} was rejected.`,
+          'payment_rejected',
+          payment.id
+        )
+
+        await sendPush(
+          payment.resident_id,
+          'Payment rejected',
+          `Your payment for ${payment.month}/${payment.year} was rejected.`
+        )
+      }
     }
 
     await loadPayments()
@@ -222,8 +273,8 @@ export default function Payments() {
 
         <div className="flex gap-3 flex-wrap">
           <input
+            type="month"
             className="input-field"
-            placeholder="Month/Year e.g. 7/2026"
             value={monthFilter}
             onChange={(e) => setMonthFilter(e.target.value)}
           />
@@ -264,9 +315,10 @@ export default function Payments() {
                 ?.toLowerCase()
                 .includes(searchUnit.toLowerCase())
 
+            const paymentMonth = `${payment.year}-${String(payment.month).padStart(2, '0')}`
+
             const monthMatch =
-              !monthFilter ||
-              `${payment.month}/${payment.year}`.trim() === monthFilter.trim()
+              !monthFilter || paymentMonth === monthFilter
 
             const statusMatch =
               statusFilter === 'all' || payment.status === statusFilter
@@ -294,15 +346,13 @@ export default function Payments() {
 
             <p>Balance: KES {payment.balance}</p>
 
-            {payment.mpesa_statement && (
-              <div className="mt-4 p-3 rounded-lg bg-surface-alt">
-                <p className="font-medium mb-2">M-Pesa message</p>
+            <div className="mt-4 p-3 rounded-lg bg-surface-alt">
+              <p className="font-medium mb-2">M-Pesa message</p>
 
-                <p className="text-sm whitespace-pre-wrap">
-                  {payment.mpesa_statement}
-                </p>
-              </div>
-            )}
+              <p className="text-sm whitespace-pre-wrap">
+                {payment.mpesa_statement || 'No payment submitted yet.'}
+              </p>
+            </div>
 
             <div className="mt-2">
 
@@ -327,8 +377,8 @@ export default function Payments() {
                   <button
                     onClick={() => {
                       setEditingPayment(payment.id)
-                      setAmountPaid(payment.amount_paid || '')
-                      setMpesaMessage(payment.mpesa_statement || '')
+                      setAmountPaid('')
+                      setMpesaMessage('')
                     }}
                     className="btn-primary w-full"
                   >
@@ -376,7 +426,7 @@ export default function Payments() {
             {isStaff && (
               <div className="mt-4 flex flex-wrap gap-3 items-center">
                 <button
-                  onClick={() => approvePayment(payment.id)}
+                  onClick={() => updateStatus(payment.id, 'paid')}
                   className="btn-primary"
                 >
                   Mark as paid

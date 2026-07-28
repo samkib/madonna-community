@@ -54,6 +54,7 @@ serve(async (req: Request) => {
       year,
       rent_amount: unit.rent_amount,
       amount_paid: 0,
+      mpesa_statement: null,
       status: 'pending',
     }))
 

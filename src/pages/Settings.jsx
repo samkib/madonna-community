@@ -156,11 +156,11 @@ export default function Settings() {
                 )}
                 <div>
                   <p className="text-sm text-ink">
-                    {pushStatus === 'subscribed' ? 'Notifications are on' : 'Get notified of new announcements'}
+                    {pushStatus === 'subscribed' ? 'Notifications are on' : 'Get notified of new messages, payments and announcements'}
                   </p>
                   <p className="text-xs text-ink-soft">
                     {pushStatus === 'subscribed'
-                      ? "You'll get an alert on this device when one is posted."
+                      ? "You'll receive alerts on this device whenever there's a new message, payment update, or announcement."
                       : 'A push notification, even when the app is closed.'}
                   </p>
                 </div>

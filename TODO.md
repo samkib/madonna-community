@@ -9,6 +9,10 @@
 - [x] Update `src/context/AuthContext.jsx`
   - [x] Set `canManagePayments` to include `caretaker`.
 - [x] Run build/lint/tests to ensure no regressions.
+- [x] Create `supabase/functions/send-payment-push/index.ts`
+- [x] Add `sendPush()` helper in `Payments.jsx`
+- [x] Wire up push calls in `updateStatus()` for paid/partial/rejected
+  - [ ] Deploy: `supabase functions deploy send-payment-push --no-verify-jwt`
 
 
 

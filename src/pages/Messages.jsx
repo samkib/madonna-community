@@ -74,16 +74,19 @@ export default function Messages() {
 
     if (recipients.length > 0) {
       await supabase
-        .from('notifications')
-        .insert(
-          recipients.map((person) => ({
-            recipient_id: person.id,
-            title: 'New message',
-            body: newMessage,
-            type: 'new_message',
-            reference_id: conversationId,
-          }))
-        )
+  .from('notifications')
+  .insert(
+    recipients.map((person) => ({
+      recipient_id: person.id,
+      title: 'New message',
+      body:
+        newMessage.length > 80
+          ? `${user.name}: ${newMessage.slice(0, 80)}...`
+          : `${user.name}: ${newMessage}`,
+      type: 'new_message',
+      reference_id: conversationId,
+    }))
+  )
     }
 
     if (error) {
