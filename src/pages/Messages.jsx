@@ -47,13 +47,22 @@ export default function Messages() {
         message_type: 'chat',
       })
 
-    const { data: conversation } = await supabase
+    if (error) {
+      alert(error.message)
+      return
+    }
+
+    const { data: conversation, error: conversationError } = await supabase
       .from('conversations')
       .select(`
         resident_id
       `)
       .eq('id', conversationId)
-      .single()
+      .maybeSingle()
+
+    if (conversationError) {
+      console.error(conversationError)
+    }
 
     let recipients = []
 
@@ -64,7 +73,7 @@ export default function Messages() {
         .in('role', ['landlady', 'caretaker', 'chairperson'])
 
       recipients = data || []
-    } else {
+    } else if (conversation) {
       recipients = [
         {
           id: conversation.resident_id,
@@ -86,14 +95,8 @@ export default function Messages() {
       type: 'new_message',
       reference_id: conversationId,
     }))
-  )
+  )  
     }
-
-    if (error) {
-      alert(error.message)
-      return
-    }
-
 
     setNewMessage('')
     loadMessages()
@@ -241,4 +244,3 @@ export default function Messages() {
     </div>
   )
 }
-

@@ -166,27 +166,57 @@ export default function Payments() {
     }
 
     try {
+      const currentPaymentMessage = `${new Date().toLocaleString('en-KE')}
+
+Amount: KES ${amountPaid}
+
+${mpesaMessage}`
+
       const paymentHistory =
         payment.mpesa_statement
           ? `${payment.mpesa_statement}
 
 ------------------------------------
 
-${new Date().toLocaleString('en-KE')}
-
-Amount: KES ${amountPaid}
-
-${mpesaMessage}`
-          : `${new Date().toLocaleString('en-KE')}
-
-Amount: KES ${amountPaid}
-
-${mpesaMessage}`
+${currentPaymentMessage}`
+          : currentPaymentMessage
 
       const newAmountPaid =
         Number(payment.amount_paid || 0) + Number(amountPaid)
 
-      // Save payment details
+      // Find the resident's conversation, creating one if it doesn't exist yet
+      const { data: conversationData, error: conversationError } =
+        await supabase
+          .from('conversations')
+          .select('id')
+          .eq('resident_id', payment.resident_id)
+          .maybeSingle()
+
+      let conversation = conversationData
+
+      if (conversationError) {
+        throw conversationError
+      }
+
+      if (!conversation) {
+        const { data: newConversation, error: newConversationError } =
+          await supabase
+            .from('conversations')
+            .insert({
+              resident_id: payment.resident_id,
+              unit_id: payment.unit_id,
+            })
+            .select()
+            .single()
+
+        if (newConversationError) {
+          throw newConversationError
+        }
+
+        conversation = newConversation
+      }
+
+      // Update payment and link it to the conversation
       const { error: paymentError } = await supabase
         .from('payments')
         .update({
@@ -194,11 +224,33 @@ ${mpesaMessage}`
           mpesa_statement: paymentHistory,
           status: 'pending',
           submitted_at: new Date().toISOString(),
+          conversation_id: conversation.id,
         })
         .eq('id', payment.id)
 
       if (paymentError) {
         throw paymentError
+      }
+
+      // Extract transaction code from the M-Pesa message
+      const transactionCode =
+        mpesaMessage.match(/\b[A-Z0-9]{10}\b/)?.[0] || null
+
+      // Insert payment into the conversation
+      const { error: messageError } = await supabase
+        .from('messages')
+        .insert({
+          conversation_id: conversation.id,
+          sender_id: user.id,
+          message: currentPaymentMessage,
+          message_type: 'payment',
+          payment_id: payment.id,
+          amount: Number(amountPaid),
+          transaction_code: transactionCode,
+        })
+
+      if (messageError) {
+        throw messageError
       }
 
       await loadPayments()
@@ -219,6 +271,13 @@ ${mpesaMessage}`
           `${user.name} submitted KES ${amountPaid}.`,
           'payment_received',
           payment.id
+        )
+
+        await sendPush(
+          member.id,
+          'Payment submitted',
+          `${user.name} submitted KES ${amountPaid}.`,
+          `/payments?payment=${payment.id}`
         )
       }
     } catch (error) {
