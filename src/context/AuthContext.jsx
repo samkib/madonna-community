@@ -4,10 +4,7 @@ import { supabase } from '../lib/supabaseClient'
 const AuthContext = createContext(undefined)
 
 /**
- * Normalizes a raw `profiles` row into the shape the UI consumes.
- * The `profiles` table stores `full_name`, but every dashboard greets
- * the user with `user.name` — normalize once, here, so no component
- * has to know about the column name mismatch.
+ * Normalizes a raw profiles row into the shape the UI consumes.
  */
 function normalizeProfile(row) {
   if (!row) return null
@@ -19,7 +16,7 @@ function normalizeProfile(row) {
     email: row.email,
     phone: row.phone,
     registration_number: row.registration_number,
-    role: row.role,
+    role: row.role?.trim().toLowerCase() || null,
     createdAt: row.created_at,
   }
 }
@@ -36,6 +33,7 @@ export function AuthProvider({ children }) {
       setUnit(null)
       return
     }
+
     const { data: profileRow, error: profileError } = await supabase
       .from('profiles')
       .select('*')
@@ -48,6 +46,7 @@ export function AuthProvider({ children }) {
       setUnit(null)
       return
     }
+
     setProfile(normalizeProfile(profileRow))
 
     const { data: unitRow, error: unitError } = await supabase
@@ -63,7 +62,6 @@ export function AuthProvider({ children }) {
     }
 
     setUnit(unitRow || null)
-
   }, [])
 
   useEffect(() => {
@@ -81,17 +79,19 @@ export function AuthProvider({ children }) {
       }
     })
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session)
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setSession(session)
 
-      if (session?.user?.id) {
-        loadProfile(session.user.id).finally(() => setLoading(false))
-      } else {
-        setProfile(null)
-        setUnit(null)
-        setLoading(false)
+        if (session?.user?.id) {
+          loadProfile(session.user.id).finally(() => setLoading(false))
+        } else {
+          setProfile(null)
+          setUnit(null)
+          setLoading(false)
+        }
       }
-    })
+    )
 
     return () => {
       mounted = false
@@ -100,7 +100,11 @@ export function AuthProvider({ children }) {
   }, [loadProfile])
 
   const signIn = useCallback(async (email, password) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
+
     if (error) throw error
   }, [])
 
@@ -109,43 +113,52 @@ export function AuthProvider({ children }) {
   }, [])
 
   const refreshProfile = useCallback(() => {
-    if (session?.user?.id) return loadProfile(session.user.id)
+    if (session?.user?.id) {
+      return loadProfile(session.user.id)
+    }
   }, [session, loadProfile])
+
+  // Normalize roles before checking permissions.
+  const normalizedRole = profile?.role?.trim().toLowerCase()
+
+  const isStaff = [
+    'landlady',
+    'chairperson',
+    'caretaker',
+  ].includes(normalizedRole)
 
   const value = {
     session,
     user: profile,
     unit,
-    role: profile?.role || null,
+    role: normalizedRole || null,
     loading,
     signIn,
     signOut,
     refreshProfile,
 
-    isStaff:
-      profile?.role === 'caretaker' ||
-      profile?.role === 'chairperson' ||
-      profile?.role === 'landlady',
+    isStaff,
 
-    canManageUnits:
-      profile?.role === 'chairperson' ||
-      profile?.role === 'landlady' ||
-      profile?.role === 'caretaker',
+    canManageUnits: isStaff,
 
-    canManagePayments:
-      profile?.role === 'chairperson' ||
-      profile?.role === 'landlady' ||
-      profile?.role === 'caretaker',
-
+    canManagePayments: isStaff,
 
     canManageMessages: !!profile,
   }
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth() {
   const ctx = useContext(AuthContext)
-  if (ctx === undefined) throw new Error('useAuth must be used within AuthProvider')
+
+  if (ctx === undefined) {
+    throw new Error('useAuth must be used within AuthProvider')
+  }
+
   return ctx
 }

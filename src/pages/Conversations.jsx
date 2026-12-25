@@ -5,46 +5,48 @@ import { useAuth } from '../context/AuthContext'
 import Loader from '../components/Loader'
 
 export default function Conversations() {
-
   const navigate = useNavigate()
-  const { user, role } = useAuth()
+  const { user, role, isStaff } = useAuth()
 
   const [loading, setLoading] = useState(true)
   const [conversations, setConversations] = useState([])
   const [search, setSearch] = useState('')
 
   async function loadConversations() {
+    if (!user?.id) return
+
     setLoading(true)
 
     let query = supabase
       .from('conversations')
       .select(`
-      *,
-      profiles:resident_id (
-        full_name
-      ),
-      units (
-        unit_number
-      ),
-      messages (
-        id,
-        message,
-        message_type,
-        amount,
-        transaction_code,
-        created_at,
-        is_read
-      )
-    `)
+        *,
+        profiles:resident_id (
+          full_name
+        ),
+        units (
+          unit_number
+        ),
+        messages (
+          id,
+          message,
+          message_type,
+          amount,
+          transaction_code,
+          created_at,
+          is_read
+        )
+      `)
 
-    if (role === 'resident') {
+    // Residents can only access their own conversations.
+    if (!isStaff) {
       query = query.eq('resident_id', user.id)
     }
 
     const { data, error } = await query
 
     if (error) {
-      console.error(error)
+      console.error('Error loading conversations:', error)
       setLoading(false)
       return
     }
@@ -60,7 +62,7 @@ export default function Conversations() {
 
         const unreadCount =
           conversation.messages?.filter(
-            (m) => !m.is_read
+            (m) => !m.is_read && m.sender_id !== user.id
           ).length || 0
 
         return {
@@ -72,12 +74,10 @@ export default function Conversations() {
       .sort(
         (a, b) =>
           new Date(
-            b.latestMessage?.created_at ||
-            b.created_at
+            b.latestMessage?.created_at || b.created_at
           ) -
           new Date(
-            a.latestMessage?.created_at ||
-            a.created_at
+            a.latestMessage?.created_at || a.created_at
           )
       )
 
@@ -85,25 +85,29 @@ export default function Conversations() {
     setLoading(false)
   }
 
-
   useEffect(() => {
-    if (user) {
+    if (user?.id) {
       loadConversations()
     }
-  }, [user, role])
+  }, [user?.id, role, isStaff])
 
-  const filtered = conversations.filter((conversation) => {
-    const resident =
-      conversation.profiles?.full_name?.toLowerCase() || ''
+  // Search is applied only to staff conversations.
+  const filtered = isStaff
+    ? conversations.filter((conversation) => {
+        const resident =
+          conversation.profiles?.full_name?.toLowerCase() || ''
 
-    const unit =
-      conversation.units?.unit_number?.toLowerCase() || ''
+        const unit =
+          conversation.units?.unit_number?.toLowerCase() || ''
 
-    return (
-      resident.includes(search.toLowerCase()) ||
-      unit.includes(search.toLowerCase())
-    )
-  })
+        const searchTerm = search.toLowerCase().trim()
+
+        return (
+          resident.includes(searchTerm) ||
+          unit.includes(searchTerm)
+        )
+      })
+    : conversations
 
   if (loading) return <Loader />
 
@@ -113,63 +117,65 @@ export default function Conversations() {
         Discussions
       </h1>
 
-      <input
-        className="input-field"
-        placeholder="Search by resident or unit..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      {/* Search is visible to staff only */}
+      {isStaff && (
+        <input
+          className="input-field"
+          placeholder="Search by resident or unit..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      )}
 
-      {filtered.map((conversation) => (
-        <div
-          key={conversation.id}
-          className="estate-card p-5"
-        >
-          <div className="flex justify-between items-center">
+      {filtered.length === 0 ? (
+        <div className="estate-card p-5 text-center text-ink-soft">
+          No conversations found.
+        </div>
+      ) : (
+        filtered.map((conversation) => (
+          <div
+            key={conversation.id}
+            className="estate-card p-5"
+          >
+            <div className="flex justify-between items-center">
+              <div>
+                <p className="font-medium">
+                  {conversation.profiles?.full_name || 'Resident'}
+                </p>
 
-            <div>
-              <p className="font-medium">
-                {conversation.profiles?.full_name}
-              </p>
+                <p className="text-ink-soft">
+                  Unit: {conversation.units?.unit_number || 'N/A'}
+                </p>
+              </div>
 
-              <p className="text-ink-soft">
-                Unit: {conversation.units?.unit_number}
-              </p>
+              {conversation.unreadCount > 0 && (
+                <span className="bg-red-500 text-white text-xs px-2 py-1 rounded-full">
+                  {conversation.unreadCount}
+                </span>
+              )}
             </div>
 
-            {conversation.unreadCount > 0 && (
-              <span className="bg-red-500 text-white text-xs px-2 py-1 rounded-full">
-                {conversation.unreadCount}
-              </span>
+            {conversation.latestMessage && (
+              <div className="mt-3">
+                <p className="text-sm text-gray-500">
+                  {conversation.latestMessage.message_type === 'payment'
+                    ? `💰 KES ${conversation.latestMessage.amount || ''}`
+                    : conversation.latestMessage.message}
+                </p>
+              </div>
             )}
 
+            <button
+              className="btn-primary mt-4"
+              onClick={() =>
+                navigate(`/messages/${conversation.id}`)
+              }
+            >
+              Open conversation
+            </button>
           </div>
-
-          {conversation.latestMessage && (
-            <div className="mt-3">
-
-              <p className="text-sm text-gray-500">
-
-                {conversation.latestMessage.message_type === 'payment'
-                  ? `💰 KES ${conversation.latestMessage.amount || ''}`
-                  : conversation.latestMessage.message}
-
-              </p>
-
-            </div>
-          )}
-
-          <button
-            className="btn-primary mt-4"
-            onClick={() =>
-              navigate(`/messages/${conversation.id}`)
-            }
-          >
-            Open conversation
-          </button>
-
-        </div>
-      ))}
+        ))
+      )}
     </div>
   )
 }
