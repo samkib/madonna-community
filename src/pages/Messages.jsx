@@ -12,8 +12,11 @@ export default function Messages() {
   const [messages, setMessages] = useState([])
   const [newMessage, setNewMessage] = useState('')
   const [tab, setTab] = useState('all')
+  const [sending, setSending] = useState(false)
 
   async function loadMessages() {
+    if (!conversationId) return
+
     setLoading(true)
 
     const { data, error } = await supabase
@@ -28,7 +31,9 @@ export default function Messages() {
       .order('created_at', { ascending: true })
 
     if (error) {
-      console.error(error)
+      console.error('Error loading messages:', error)
+      setLoading(false)
+      return
     }
 
     setMessages(data || [])
@@ -36,29 +41,33 @@ export default function Messages() {
   }
 
   async function sendMessage() {
-    if (!newMessage.trim()) return
+    if (!newMessage.trim() || !user?.id || sending) return
+
+    setSending(true)
+
+    const messageText = newMessage.trim()
 
     const { error } = await supabase
       .from('messages')
       .insert({
         conversation_id: conversationId,
         sender_id: user.id,
-        message: newMessage,
+        message: messageText,
         message_type: 'chat',
       })
 
     if (error) {
       alert(error.message)
+      setSending(false)
       return
     }
 
-    const { data: conversation, error: conversationError } = await supabase
-      .from('conversations')
-      .select(`
-        resident_id
-      `)
-      .eq('id', conversationId)
-      .maybeSingle()
+    const { data: conversation, error: conversationError } =
+      await supabase
+        .from('conversations')
+        .select('resident_id')
+        .eq('id', conversationId)
+        .maybeSingle()
 
     if (conversationError) {
       console.error(conversationError)
@@ -67,13 +76,17 @@ export default function Messages() {
     let recipients = []
 
     if (role === 'resident') {
-      const { data } = await supabase
+      const { data, error: recipientError } = await supabase
         .from('profiles')
         .select('id')
         .in('role', ['landlady', 'caretaker', 'chairperson'])
 
+      if (recipientError) {
+        console.error(recipientError)
+      }
+
       recipients = data || []
-    } else if (conversation) {
+    } else if (conversation?.resident_id) {
       recipients = [
         {
           id: conversation.resident_id,
@@ -82,30 +95,36 @@ export default function Messages() {
     }
 
     if (recipients.length > 0) {
-      await supabase
-  .from('notifications')
-  .insert(
-    recipients.map((person) => ({
-      recipient_id: person.id,
-      title: 'New message',
-      body:
-        newMessage.length > 80
-          ? `${user.name}: ${newMessage.slice(0, 80)}...`
-          : `${user.name}: ${newMessage}`,
-      type: 'new_message',
-      reference_id: conversationId,
-    }))
-  )  
+      const { error: notificationError } = await supabase
+        .from('notifications')
+        .insert(
+          recipients.map((person) => ({
+            recipient_id: person.id,
+            title: 'New message',
+            body:
+              messageText.length > 80
+                ? `${user.name}: ${messageText.slice(0, 80)}...`
+                : `${user.name}: ${messageText}`,
+            type: 'new_message',
+            reference_id: conversationId,
+          }))
+        )
+
+      if (notificationError) {
+        console.error('Notification error:', notificationError)
+      }
     }
 
     setNewMessage('')
+    setSending(false)
     loadMessages()
   }
 
   useEffect(() => {
-    async function markAsRead() {
-      if (!conversationId) return
+    if (!conversationId || !user?.id) return
 
+    async function markAsRead() {
+ 
       await supabase
         .from('messages')
         .update({ is_read: true })
@@ -136,8 +155,7 @@ export default function Messages() {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [conversationId, user.id])
-
+  }, [conversationId, user?.id])
 
   if (loading) return <Loader />
 
@@ -149,11 +167,14 @@ export default function Messages() {
 
   return (
     <div className="space-y-6 animate-fade-up">
+
       <h1 className="font-display text-3xl">
         Conversation
       </h1>
 
-      <div className="flex gap-2">
+      {/* Message filters */}
+      <div className="flex gap-2 flex-wrap">
+
         <button
           className={`btn-secondary ${
             tab === 'all' ? 'ring-2 ring-primary' : ''
@@ -180,53 +201,84 @@ export default function Messages() {
         >
           Payments
         </button>
+
       </div>
 
+      {/* Messages */}
       <div className="estate-card p-5 space-y-4">
+
         {filteredMessages.length === 0 ? (
-          <p>No messages yet.</p>
+          <p className="text-ink-soft">
+            No messages yet.
+          </p>
         ) : (
           filteredMessages.map((msg) => (
+
             <div
               key={msg.id}
-              className="border-b pb-4"
+              className="border-b border-gray-200 dark:border-gray-700 pb-4"
             >
-              <p className="font-medium">
-                {msg.profiles?.full_name}
+
+              <p className="font-medium text-gray-900 dark:text-gray-100">
+                {msg.profiles?.full_name || 'User'}
               </p>
 
+              {/* Payment message */}
               {msg.message_type === 'payment' ? (
-                <div className="mt-2 rounded-xl bg-green-50 border border-green-200 p-4">
-                  <p className="font-semibold text-green-700">
+
+                <div className="mt-2 rounded-xl bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 p-4">
+
+                  <p className="font-semibold text-green-700 dark:text-green-300">
                     💰 Payment Submitted
                   </p>
 
-                  <p className="text-sm mt-2">
+                  <p className="text-sm mt-2 text-gray-800 dark:text-gray-200">
                     Amount: KES {msg.amount}
                   </p>
 
                   {msg.transaction_code && (
-                    <p className="text-sm">
+                    <p className="text-sm text-gray-800 dark:text-gray-200">
                       Transaction: {msg.transaction_code}
                     </p>
                   )}
 
-                  <div className="mt-3 rounded-lg bg-white p-3 text-sm whitespace-pre-wrap">
+                  <div className="mt-3 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-3 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">
                     {msg.message}
                   </div>
+
+                  <p className="text-xs mt-3 text-gray-500 dark:text-gray-400">
+                    {new Date(msg.created_at).toLocaleString()}
+                  </p>
+
                 </div>
+
               ) : (
-                <p className="text-sm text-ink-soft mt-2 whitespace-pre-wrap">
-                  {msg.message}
-                </p>
+
+                /* Normal chat message */
+                <div className="mt-2 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3">
+
+                  <p className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">
+                    {msg.message}
+                  </p>
+
+                  <p className="text-xs mt-2 text-gray-500 dark:text-gray-400">
+                    {new Date(msg.created_at).toLocaleString()}
+                  </p>
+
+                </div>
+
               )}
+
             </div>
+
           ))
         )}
 
       </div>
 
+      {/* Send message */}
       <div className="estate-card p-5 space-y-3">
+
         <textarea
           className="input-field min-h-32"
           placeholder="Write a message..."
@@ -236,11 +288,14 @@ export default function Messages() {
 
         <button
           onClick={sendMessage}
-          className="btn-primary"
+          disabled={!newMessage.trim() || sending}
+          className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          Send
+          {sending ? 'Sending...' : 'Send'}
         </button>
+
       </div>
+
     </div>
   )
 }
