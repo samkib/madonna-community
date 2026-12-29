@@ -1,9 +1,19 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Building2, ArrowRight, LogOut } from 'lucide-react'
+import {
+  Search,
+  Building2,
+  ArrowRight,
+  LogOut,
+  Sun,
+  Moon,
+} from 'lucide-react'
+import { useTheme } from '../context/ThemeContext'
 
 export default function CommunitySelection({ onSelect }) {
   const navigate = useNavigate()
+  const { isDark, toggleTheme } = useTheme()
+
   const [search, setSearch] = useState('')
 
   // Temporary communities
@@ -25,8 +35,6 @@ export default function CommunitySelection({ onSelect }) {
   // Handle community selection
   const handleSelectCommunity = (community) => {
     onSelect(community)
-
-    // Navigate to login
     navigate('/login')
   }
 
@@ -36,7 +44,17 @@ export default function CommunitySelection({ onSelect }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-4 py-10">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-4 py-10 relative">
+
+      {/* Theme Toggle */}
+      <button
+        onClick={toggleTheme}
+        className="btn-secondary !px-3 !py-2 absolute top-5 right-5 z-10"
+        aria-label="Toggle theme"
+        title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      >
+        {isDark ? <Sun size={16} /> : <Moon size={16} />}
+      </button>
 
       <div className="w-full max-w-lg">
 
