@@ -1,10 +1,17 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from 'react'
+
 import { supabase } from '../lib/supabaseClient'
 
 const AuthContext = createContext(undefined)
 
 /**
- * Normalizes a raw profiles row into the shape the UI consumes.
+ * Normalize a profiles row for use throughout the application.
  */
 function normalizeProfile(row) {
   if (!row) return null
@@ -27,6 +34,7 @@ export function AuthProvider({ children }) {
   const [unit, setUnit] = useState(null)
   const [loading, setLoading] = useState(true)
 
+  // Load profile and resident unit
   const loadProfile = useCallback(async (userId) => {
     if (!userId) {
       setProfile(null)
@@ -57,68 +65,111 @@ export function AuthProvider({ children }) {
 
     if (unitError) {
       console.error('Failed to load unit:', unitError.message)
-      console.error('unitError.details:', unitError.details)
-      console.error('unitError.hint:', unitError.hint)
     }
 
     setUnit(unitRow || null)
   }, [])
 
+  // Listen for authentication changes
   useEffect(() => {
     let mounted = true
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (!mounted) return
 
-      setSession(session)
+      setSession(newSession)
 
-      if (session?.user?.id) {
-        loadProfile(session.user.id).finally(() => setLoading(false))
+      if (event === 'SIGNED_OUT' || !newSession?.user?.id) {
+        setProfile(null)
+        setUnit(null)
+        setLoading(false)
+        return
+      }
+
+      // Load the profile after the auth callback completes.
+      setLoading(true)
+
+      setTimeout(() => {
+        if (!mounted) return
+
+        loadProfile(newSession.user.id)
+          .finally(() => {
+            if (mounted) {
+              setLoading(false)
+            }
+          })
+      }, 0)
+    })
+
+    // Get the existing session
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return
+
+      if (error) {
+        console.error('Session error:', error.message)
+      }
+
+      const currentSession = data?.session || null
+
+      setSession(currentSession)
+
+      if (currentSession?.user?.id) {
+        loadProfile(currentSession.user.id)
+          .finally(() => {
+            if (mounted) setLoading(false)
+          })
       } else {
+        setProfile(null)
+        setUnit(null)
         setLoading(false)
       }
     })
 
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setSession(session)
-
-        if (session?.user?.id) {
-          loadProfile(session.user.id).finally(() => setLoading(false))
-        } else {
-          setProfile(null)
-          setUnit(null)
-          setLoading(false)
-        }
-      }
-    )
-
     return () => {
       mounted = false
-      listener?.subscription?.unsubscribe()
+      subscription.unsubscribe()
     }
   }, [loadProfile])
 
+  // Sign in
   const signIn = useCallback(async (email, password) => {
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
     })
 
-    if (error) throw error
+    if (error) {
+      throw error
+    }
   }, [])
 
+  // Sign out
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut({
+      scope: 'local',
+    })
+
+    if (error) {
+      throw error
+    }
+
+    // Immediately clear local authentication state
+    setSession(null)
+    setProfile(null)
+    setUnit(null)
+    setLoading(false)
   }, [])
 
+  // Refresh profile
   const refreshProfile = useCallback(() => {
     if (session?.user?.id) {
       return loadProfile(session.user.id)
     }
   }, [session, loadProfile])
 
-  // Normalize roles before checking permissions.
+  // Normalize roles
   const normalizedRole = profile?.role?.trim().toLowerCase()
 
   const isStaff = [
@@ -133,6 +184,7 @@ export function AuthProvider({ children }) {
     unit,
     role: normalizedRole || null,
     loading,
+
     signIn,
     signOut,
     refreshProfile,
@@ -140,9 +192,7 @@ export function AuthProvider({ children }) {
     isStaff,
 
     canManageUnits: isStaff,
-
     canManagePayments: isStaff,
-
     canManageMessages: !!profile,
   }
 

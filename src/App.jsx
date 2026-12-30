@@ -4,6 +4,7 @@ import {
   Routes,
   Route,
   Navigate,
+  useNavigate,
 } from 'react-router-dom'
 
 import { AuthProvider } from './context/AuthContext'
@@ -32,6 +33,8 @@ import Conversations from './pages/Conversations'
 
 // Exit screen
 function ExitScreen() {
+  const navigate = useNavigate()
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 text-white px-4">
 
@@ -43,12 +46,12 @@ function ExitScreen() {
         You have exited the community selection screen.
       </p>
 
-      <a
-        href="/select-community"
+      <button
+        onClick={() => navigate('/select-community', { replace: true })}
         className="px-6 py-3 bg-indigo-600 rounded-xl hover:bg-indigo-700 transition"
       >
         Return to Communities
-      </a>
+      </button>
 
     </div>
   )

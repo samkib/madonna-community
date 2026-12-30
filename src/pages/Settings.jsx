@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+
 import {
   Sun,
   Moon,
@@ -11,9 +12,11 @@ import {
   BellOff,
   BadgeCheck,
 } from 'lucide-react'
+
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import UnitPlaque from '../components/UnitPlaque'
+
 import {
   isPushSupported,
   getPushStatus,
@@ -23,7 +26,9 @@ import {
 
 export default function Settings() {
   const { user, role, unit, signOut } = useAuth()
+
   const { isDark, setTheme } = useTheme()
+
   const navigate = useNavigate()
 
   const [pushStatus, setPushStatus] = useState('checking')
@@ -31,6 +36,7 @@ export default function Settings() {
   const [pushError, setPushError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
 
+  // Check push notification status
   useEffect(() => {
     if (!isPushSupported()) {
       setPushStatus('unsupported')
@@ -42,7 +48,10 @@ export default function Settings() {
       .catch(() => setPushStatus('error'))
   }, [])
 
+  // Enable notifications
   async function handleEnableNotifications() {
+    if (!user?.id) return
+
     setPushError('')
     setPushBusy(true)
 
@@ -50,13 +59,18 @@ export default function Settings() {
       await subscribeToPush(user.id)
       setPushStatus('subscribed')
     } catch (err) {
-      setPushError(err.message || 'Could not enable notifications.')
+      setPushError(
+        err.message || 'Could not enable notifications.'
+      )
     } finally {
       setPushBusy(false)
     }
   }
 
+  // Disable notifications
   async function handleDisableNotifications() {
+    if (!user?.id) return
+
     setPushError('')
     setPushBusy(true)
 
@@ -64,12 +78,15 @@ export default function Settings() {
       await unsubscribeFromPush(user.id)
       setPushStatus('not-subscribed')
     } catch (err) {
-      setPushError(err.message || 'Could not disable notifications.')
+      setPushError(
+        err.message || 'Could not disable notifications.'
+      )
     } finally {
       setPushBusy(false)
     }
   }
 
+  // Sign out and return to Community Selection
   async function handleSignOut() {
     if (signingOut) return
 
@@ -78,11 +95,18 @@ export default function Settings() {
     try {
       await signOut()
 
-      // Return to the Community Selection first page
-      navigate('/', { replace: true })
+      // Return to the first page
+      navigate('/select-community', {
+        replace: true,
+      })
+
     } catch (err) {
       console.error('Sign out error:', err)
-      alert('Could not sign out. Please try again.')
+
+      alert(
+        err.message || 'Could not sign out. Please try again.'
+      )
+
       setSigningOut(false)
     }
   }
@@ -92,6 +116,7 @@ export default function Settings() {
 
       {/* Profile */}
       <div className="estate-card p-6 flex flex-col items-center text-center">
+
         <div className="w-20 h-20 rounded-full bg-primary text-accent-soft flex items-center justify-center font-display text-3xl mb-4 shadow-plaque">
           {(user?.name || 'R').charAt(0).toUpperCase()}
         </div>
@@ -109,10 +134,12 @@ export default function Settings() {
             <UnitPlaque unitNumber={unit.unit_number} />
           </div>
         ) : null}
+
       </div>
 
       {/* Account details */}
       <div className="estate-card">
+
         <div className="estate-card-header">
           <h3 className="font-display text-base text-ink">
             Account details
@@ -171,6 +198,7 @@ export default function Settings() {
 
       {/* Notifications */}
       <div className="estate-card">
+
         <div className="estate-card-header">
           <h3 className="font-display text-base text-ink">
             Notifications
@@ -181,11 +209,14 @@ export default function Settings() {
 
           {pushStatus === 'unsupported' ? (
             <p className="text-sm text-ink-soft">
-              Your browser doesn't support push notifications. Try Chrome or Edge, or install the app first.
+              Your browser doesn't support push notifications.
+              Try Chrome or Edge, or install the app first.
             </p>
           ) : pushStatus === 'denied' ? (
             <p className="text-sm text-ink-soft">
-              Notifications are blocked for this site in your browser settings. Enable them there, then reload this page.
+              Notifications are blocked for this site in your
+              browser settings. Enable them there, then reload
+              this page.
             </p>
           ) : (
             <div className="flex items-center justify-between gap-4">
@@ -248,6 +279,7 @@ export default function Settings() {
 
       {/* Appearance */}
       <div className="estate-card">
+
         <div className="estate-card-header">
           <h3 className="font-display text-base text-ink">
             Appearance
@@ -290,6 +322,7 @@ export default function Settings() {
         className="btn-secondary w-full !text-urgent !border-urgent/30 hover:!bg-urgent/10 disabled:opacity-50"
       >
         <LogOut size={16} />
+
         {signingOut ? 'Signing out...' : 'Sign out'}
       </button>
 

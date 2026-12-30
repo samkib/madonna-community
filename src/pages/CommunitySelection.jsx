@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+
 import {
   Search,
   Building2,
@@ -8,16 +9,17 @@ import {
   Sun,
   Moon,
 } from 'lucide-react'
+
 import { useTheme } from '../context/ThemeContext'
 
 export default function CommunitySelection({ onSelect }) {
   const navigate = useNavigate()
+
   const { isDark, toggleTheme } = useTheme()
 
   const [search, setSearch] = useState('')
 
-  // Temporary communities
-  // Later, these will come from Supabase
+  // Available communities
   const communities = [
     {
       id: '1',
@@ -32,15 +34,18 @@ export default function CommunitySelection({ onSelect }) {
     community.name.toLowerCase().includes(search.toLowerCase())
   )
 
-  // Handle community selection
+  // Select a community
   const handleSelectCommunity = (community) => {
-    onSelect(community)
-    navigate('/login')
+    if (typeof onSelect === 'function') {
+      onSelect(community)
+    }
+
+    navigate('/login', { replace: true })
   }
 
   // Exit application
   const handleExit = () => {
-    navigate('/exit')
+    navigate('/exit', { replace: true })
   }
 
   return (
